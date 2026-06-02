@@ -21,6 +21,7 @@ class FilterState:
         seasons: Selected season labels.
         day_type: Selected day type filter.
         weather: Selected weather labels.
+        hour_range: Inclusive lower and upper hour bounds.
         start_date: Inclusive lower bound for date filtering.
         end_date: Inclusive upper bound for date filtering.
     """
@@ -28,6 +29,7 @@ class FilterState:
     seasons: list[str]
     day_type: DayType
     weather: list[str]
+    hour_range: tuple[int, int] | None
     start_date: date
     end_date: date
 
@@ -46,11 +48,12 @@ def _normalize_date_selection(date_selection: DateSelection) -> tuple[date, date
     return date_selection, date_selection
 
 
-def render_filter_controls(df: pd.DataFrame) -> FilterState:
+def render_filter_controls(df: pd.DataFrame, per_hour: bool) -> FilterState:
     """Render sidebar filter controls and return selected values.
 
     Args:
         df: Dataframe used to derive the available date range.
+        per_hour: Whether hourly controls should be shown.
 
     Returns:
         FilterState: Normalized filter selections from the sidebar.
@@ -72,6 +75,16 @@ def render_filter_controls(df: pd.DataFrame) -> FilterState:
         default=weather_options(),
     )
 
+    hour_range = None
+    if per_hour:
+        hour_range = st.sidebar.slider(
+            "Hours of day",
+            min_value=0,
+            max_value=24,
+            value=(6, 22),
+            step=1,
+        )
+
     min_date, max_date = date_bounds(df)
     date_selection = st.sidebar.date_input(
         "Date range",
@@ -85,6 +98,7 @@ def render_filter_controls(df: pd.DataFrame) -> FilterState:
         seasons=selected_seasons,
         day_type=selected_day_type,
         weather=selected_weather,
+        hour_range=hour_range,
         start_date=start_date,
         end_date=end_date,
     )

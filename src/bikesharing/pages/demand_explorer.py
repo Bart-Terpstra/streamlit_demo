@@ -1,5 +1,6 @@
 """Demand explorer page with filtering and demand visualization."""
 
+import plotly.graph_objects as go
 import plotly.express as px
 import pandas as pd
 import streamlit as st
@@ -10,17 +11,14 @@ from bikesharing.data import (
     load_day_data,
     load_hour_data,
 )
-from bikesharing.ui_filters import render_filter_controls
+from bikesharing.ui_filters import FilterState, render_filter_controls
 
 
 def _get_base_dataframe(per_hour: bool) -> pd.DataFrame:
-    """Load and enrich the base dataframe for day-level or hour-level analysis.
-
-    Args:
-        per_hour: Whether to use the hourly dataset.
+    """Load and enrich the day or hour dataframe used throughout the page.
 
     Returns:
-        pd.DataFrame: Enriched dataframe for downstream filtering and aggregation.
+        pd.DataFrame: Enriched dataframe for filtering and aggregation.
     """
     if per_hour:
         return enrich_labels(load_hour_data())
@@ -71,6 +69,85 @@ def _render_demand_plot(demand: pd.DataFrame, x_col: str) -> None:
     st.plotly_chart(fig, width="stretch")
 
 
+def _render_temperature_scatter(hourly_filtered: pd.DataFrame) -> None:
+    """Render a scatterplot for temperature versus ride count.
+
+    Args:
+        hourly_filtered: Filtered hourly dataframe.
+
+    Returns:
+        None: This function renders Streamlit components as side effects.
+    """
+    scatter_df = hourly_filtered.copy()
+    scatter_df["temperature_c"] = scatter_df["temp"] * 41.0
+    fig = px.scatter(
+        scatter_df,
+        x="temperature_c",
+        y="cnt",
+        opacity=0.35,
+        labels={"temperature_c": "Temperature (°C)", "cnt": "Rides"},
+        title="Temperature vs rides",
+    )
+    fig.update_layout(margin=dict(l=10, r=10, t=40, b=10))
+    st.plotly_chart(fig, width="stretch")
+
+
+def _render_weather_category_plot(hourly_filtered: pd.DataFrame) -> None:
+    """Render ride distributions by weather category.
+
+    Args:
+        hourly_filtered: Filtered hourly dataframe.
+
+    Returns:
+        None: This function renders Streamlit components as side effects.
+    """
+    fig = px.box(
+        hourly_filtered,
+        x="weather_label",
+        y="cnt",
+        points="outliers",
+        labels={"weather_label": "Weather category", "cnt": "Rides"},
+        title="Rides by weather category",
+    )
+    fig.update_layout(margin=dict(l=10, r=10, t=40, b=10))
+    st.plotly_chart(fig, width="stretch")
+
+
+def _render_weekday_hour_heatmap(hourly_filtered: pd.DataFrame) -> None:
+    """Render a heatmap of ride counts by weekday and hour.
+
+    Args:
+        hourly_filtered: Filtered hourly dataframe.
+
+    Returns:
+        None: This function renders Streamlit components as side effects.
+    """
+    weekdays = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
+    heatmap_data = (
+        hourly_filtered.groupby(["weekday_label", "hr"], as_index=False)["cnt"]
+        .sum()
+        .pivot(index="weekday_label", columns="hr", values="cnt")
+        .reindex(weekdays)
+        .fillna(0)
+    )
+    fig = go.Figure(
+        data=go.Heatmap(
+            z=heatmap_data.values,
+            x=heatmap_data.columns,
+            y=heatmap_data.index,
+            colorscale="Viridis",
+            colorbar=dict(title="Rides"),
+        )
+    )
+    fig.update_layout(
+        title="Rides by hour of day and weekday",
+        margin=dict(l=10, r=10, t=40, b=10),
+        xaxis_title="Hour of day",
+        yaxis_title="Weekday",
+    )
+    st.plotly_chart(fig, width="stretch")
+
+
 def render() -> None:
     """Render demand charts and metrics for filtered bike sharing data.
 
@@ -80,16 +157,17 @@ def render() -> None:
     st.title("Demand Explorer")
     st.write("Analyze ride counts with filters for season, day type, and weather.")
 
-    per_hour = st.toggle("Show per hour", value=False)
+    per_hour = st.sidebar.toggle("Show per hour", value=False)
     base_df: pd.DataFrame = _get_base_dataframe(per_hour)
 
-    filters = render_filter_controls(base_df)
+    filters: FilterState = render_filter_controls(base_df, per_hour)
 
     filtered = apply_filters(
         base_df,
         seasons=filters.seasons,
         day_type=filters.day_type,
         weather=filters.weather,
+        hour_range=filters.hour_range,
         start_date=filters.start_date,
         end_date=filters.end_date,
     )
@@ -101,4 +179,10 @@ def render() -> None:
     demand, x_col = _build_demand_dataframe(filtered, per_hour)
     _render_demand_plot(demand, x_col)
     st.metric("Total rides", f"{int(filtered['cnt'].sum()):,}".replace(",", "."))
-    st.dataframe(filtered, width="stretch")
+
+    _render_temperature_scatter(filtered)
+    _render_weather_category_plot(filtered)
+
+    if per_hour:
+        st.subheader("Additional analysis")
+        _render_weekday_hour_heatmap(filtered)

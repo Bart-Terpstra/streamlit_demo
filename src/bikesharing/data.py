@@ -32,6 +32,16 @@ DAY_TYPE_LABELS: dict[int, str] = {
     0: "Weekend",
 }
 
+WEEKDAY_LABELS: dict[int, str] = {
+    0: "Sunday",
+    1: "Monday",
+    2: "Tuesday",
+    3: "Wednesday",
+    4: "Thursday",
+    5: "Friday",
+    6: "Saturday",
+}
+
 DayType = Literal["All", "Workday", "Weekend"]
 
 
@@ -70,6 +80,8 @@ def enrich_labels(df: pd.DataFrame) -> pd.DataFrame:
     copy["season_label"] = copy["season"].map(SEASON_LABELS)
     copy["weather_label"] = copy["weathersit"].map(WEATHER_LABELS)
     copy["day_type"] = copy["workingday"].map(DAY_TYPE_LABELS)
+    if "weekday" in copy.columns:
+        copy["weekday_label"] = copy["weekday"].map(WEEKDAY_LABELS)
     return copy
 
 
@@ -100,6 +112,7 @@ def apply_filters(
     seasons: Sequence[str],
     day_type: DayType,
     weather: Sequence[str],
+    hour_range: tuple[int, int] | None,
     start_date: date,
     end_date: date,
 ) -> pd.DataFrame:
@@ -110,6 +123,7 @@ def apply_filters(
         seasons: Selected season labels to keep.
         day_type: Selected day type (All, Workday, or Weekend).
         weather: Selected weather labels to keep.
+        hour_range: Inclusive lower and upper hour bounds, if hourly data is present.
         start_date: Inclusive lower bound of the date filter.
         end_date: Inclusive upper bound of the date filter.
 
@@ -123,6 +137,10 @@ def apply_filters(
 
     if day_type != "All":
         filtered = filtered[filtered["day_type"] == day_type]
+
+    if hour_range is not None and "hr" in filtered.columns:
+        start_hour, end_hour = hour_range
+        filtered = filtered[(filtered["hr"] >= start_hour) & (filtered["hr"] <= end_hour)]
 
     return filtered[
         (filtered["dteday"].dt.date >= start_date)
