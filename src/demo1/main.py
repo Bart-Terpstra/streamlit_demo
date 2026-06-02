@@ -12,9 +12,9 @@ def load_data() -> pd.DataFrame:
 
 
 def main() -> None:
-    st.set_page_config(page_title="Eenvoudig Dashboard", page_icon="📊")
-    st.title("Eenvoudig Streamlit Dashboard")
-    st.write("Deze tabel is ingeladen vanuit een CSV-bestand.")
+    st.set_page_config(page_title="Simple Dashboard", page_icon="📊")
+    st.title("Simple Streamlit Dashboard")
+    st.write("This table is loaded from a CSV file.")
 
     df = load_data()
     st.dataframe(df, use_container_width=True)
