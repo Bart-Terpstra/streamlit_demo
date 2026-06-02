@@ -32,7 +32,7 @@ class FilterState:
     end_date: date
 
 
-def normalize_date_selection(date_selection: DateSelection) -> tuple[date, date]:
+def _normalize_date_selection(date_selection: DateSelection) -> tuple[date, date]:
     """Convert Streamlit date_input output into a consistent start/end tuple.
 
     Args:
@@ -79,7 +79,7 @@ def render_filter_controls(df: pd.DataFrame) -> FilterState:
         min_value=min_date,
         max_value=max_date,
     )
-    start_date, end_date = normalize_date_selection(date_selection)
+    start_date, end_date = _normalize_date_selection(date_selection)
 
     return FilterState(
         seasons=selected_seasons,

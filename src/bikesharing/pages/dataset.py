@@ -21,4 +21,4 @@ def render() -> None:
     else:
         df = enrich_labels(load_hour_data())
 
-    st.dataframe(df, use_container_width=True)
+    st.dataframe(df, width="stretch")
