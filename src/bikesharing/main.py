@@ -7,6 +7,7 @@ from bikesharing.pages import (
     render_forecast_page,
     render_regression_page,
     render_session_state_page,
+    render_layout_page,
 )
 
 
@@ -31,6 +32,11 @@ def main() -> None:
             title="Session State Management",
             url_path="session-state-management",
         ),
+        st.Page(
+            render_layout_page,
+            title="Layout Demo",
+            url_path="layout-demo",
+        )
     ]
     navigation = st.navigation(pages, position="sidebar")
     navigation.run()
