@@ -2,5 +2,6 @@
 
 from bikesharing.pages.dataset import render as render_dataset_page
 from bikesharing.pages.demand_explorer import render as render_demand_explorer_page
+from bikesharing.pages.regression import render as render_regression_page
 
-__all__ = ["render_dataset_page", "render_demand_explorer_page"]
+__all__ = ["render_dataset_page", "render_demand_explorer_page", "render_regression_page"]
