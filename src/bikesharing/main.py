@@ -21,12 +21,12 @@ def main() -> None:
             title="Demand Explorer",
             url_path="demand-explorer",
         ),
-        st.Page(render_forecast_page, title="7-Day Forecast", url_path="forecast"),
         st.Page(
             render_regression_page,
             title="Regression Model",
             url_path="regression-model",
-        ),
+        ),        
+        st.Page(render_forecast_page, title="7-Day Forecast", url_path="forecast"),
         st.Page(
             render_session_state_page,
             title="Session State Management",

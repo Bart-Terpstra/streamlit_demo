@@ -21,4 +21,5 @@ def render() -> None:
     else:
         df = enrich_labels(load_hour_data())
 
+    st.metric("Nr rows", f"{len(df)}")
     st.dataframe(df, width="stretch")

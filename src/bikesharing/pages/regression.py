@@ -99,15 +99,13 @@ def render() -> None:
         return
 
     train_ratio = st.slider("Train split (%)", min_value=50, max_value=90, value=80, step=5)
-    shuffle = st.checkbox("Shuffle before split", value=True)
 
     model_df = df[selected_features + [target]].dropna().copy()
     if model_df.shape[0] < 20:
         st.warning("Not enough rows after filtering missing values to train a stable model.")
         return
 
-    if shuffle:
-        model_df = model_df.sample(frac=1.0, random_state=42)
+    model_df = model_df.sample(frac=1.0, random_state=42)
 
     x = _build_design_matrix(model_df, selected_features)
     y = model_df[target].astype(float).to_numpy()
