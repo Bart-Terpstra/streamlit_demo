@@ -134,7 +134,7 @@ def _render_future_inputs_editor(future_df: pd.DataFrame, history_df: pd.DataFra
 
     edited = st.data_editor(
         editor_df,
-        use_container_width=True,
+        width="stretch",
         hide_index=True,
         column_config={
             "date": st.column_config.DateColumn("Date", disabled=True),
@@ -217,7 +217,7 @@ def _render_recent_actuals_table(df: pd.DataFrame, target: str) -> None:
     )
     st.dataframe(
         actuals,
-        use_container_width=True,
+        width="stretch",
         hide_index=True,
         column_config={
             "date": st.column_config.DateColumn("Date"),
@@ -243,7 +243,7 @@ def _render_forecast_editor(forecast_df: pd.DataFrame) -> pd.DataFrame:
     st.caption("Override individual predictions in the Override column. Final forecast uses the override when filled in.")
     edited_forecast = st.data_editor(
         forecast_df[["date", "weekday", "model_prediction", "override"]],
-        use_container_width=True,
+        width="stretch",
         hide_index=True,
         column_config={
             "date": st.column_config.DateColumn("Date", disabled=True),
@@ -283,7 +283,7 @@ def _render_forecast_chart(df: pd.DataFrame, target: str, edited_forecast: pd.Da
         title=f"{target} - actuals and 7-day forecast",
     )
     fig.update_layout(margin=dict(l=10, r=10, t=40, b=10))
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(fig, width="stretch")
 
 
 def render() -> None:
