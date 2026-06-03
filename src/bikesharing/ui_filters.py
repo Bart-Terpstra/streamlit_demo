@@ -68,6 +68,7 @@ def render_filter_controls(df: pd.DataFrame, per_hour: bool) -> FilterState:
         "Workday / weekend",
         options=["All", "Workday", "Weekend"],
         index=0,
+        key="day_type_filter",
     )
     selected_weather = st.sidebar.multiselect(
         "Weather",

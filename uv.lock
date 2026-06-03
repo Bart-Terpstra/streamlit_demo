@@ -873,6 +873,7 @@ name = "streamlit-demo"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
+    { name = "numpy" },
     { name = "pandas" },
     { name = "plotly" },
     { name = "streamlit" },
@@ -880,6 +881,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
+    { name = "numpy", specifier = ">=2.1.0" },
     { name = "pandas", specifier = ">=2.2.2" },
     { name = "plotly", specifier = ">=5.24.0" },
     { name = "streamlit", specifier = ">=1.58.0" },
