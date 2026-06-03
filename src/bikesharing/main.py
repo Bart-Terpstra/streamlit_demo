@@ -11,26 +11,29 @@ from bikesharing.pages import (
 
 
 def main() -> None:
-    """Render the shell of the app and route to the selected page."""
+    """Render the app shell and route pages via Streamlit navigation."""
     st.set_page_config(page_title="Bike Sharing Dashboard", page_icon="🚲", layout="wide")
-    page = st.sidebar.radio(
-        "Page",
-        options=["Dataset", "Demand Explorer", "7-Day Forecast", "Regression Model", "Session State Management"],
-        index=0,
-    )
-
-    if page == "Dataset":
-        render_dataset_page()
-    elif page == "Demand Explorer":
-        render_demand_explorer_page()
-    elif page == "7-Day Forecast":
-        render_forecast_page()
-    elif page == "Regression Model":
-        render_regression_page()
-    elif page == "Session State Management":
-        render_session_state_page()
-    else:
-        st.error("Page not found.")
+    pages = [
+        st.Page(render_dataset_page, title="Dataset", url_path="dataset"),
+        st.Page(
+            render_demand_explorer_page,
+            title="Demand Explorer",
+            url_path="demand-explorer",
+        ),
+        st.Page(render_forecast_page, title="7-Day Forecast", url_path="forecast"),
+        st.Page(
+            render_regression_page,
+            title="Regression Model",
+            url_path="regression-model",
+        ),
+        st.Page(
+            render_session_state_page,
+            title="Session State Management",
+            url_path="session-state-management",
+        ),
+    ]
+    navigation = st.navigation(pages, position="sidebar")
+    navigation.run()
 
 
 if __name__ == "__main__":
