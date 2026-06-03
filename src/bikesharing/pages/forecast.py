@@ -17,6 +17,7 @@ from bikesharing.modeling import (
 
 FORECAST_HORIZON = 7
 WEATHER_INPUT_COLUMNS = ["temp", "hum", "windspeed"]
+FORECAST_CHART_MAX_POINTS = 30
 
 
 def _load_forecast_dataframe() -> pd.DataFrame:
@@ -151,17 +152,19 @@ def _render_future_inputs_editor(future_df: pd.DataFrame, history_df: pd.DataFra
     return merged
 
 
-def render() -> None:
-    """Render the seven-day forecast page with editable overrides."""
-    st.title("7-Day Forecast")
+def _validate_saved_model(saved_model: object, target: str) -> SavedRegressionModel | None:
+    """Validate and return the saved model for forecasting.
 
-    df = _load_forecast_dataframe()
-    target = "cnt"
-    saved_model = st.session_state.get(SAVED_REGRESSION_MODEL_KEY)
+    Args:
+        saved_model: Session-state object.
+        target: Forecast target expected by this page.
 
+    Returns:
+        SavedRegressionModel | None: Valid saved model or None when invalid.
+    """
     if not isinstance(saved_model, SavedRegressionModel):
         st.info("No saved regression model found yet. Train and save one on the Regression Model page to reuse it here.")
-        return
+        return None
 
     if not saved_model.supports_forecast:
         unsupported = ", ".join(saved_model.unsupported_features)
@@ -169,25 +172,43 @@ def render() -> None:
             f"Saved model cannot be used for forecasting because it includes unsupported features: {unsupported}. "
             "Save a compatible model on the Regression Model page."
         )
-        return
+        return None
 
     if saved_model.target != target:
         st.warning(
             f"Saved model target is '{saved_model.target}', but this page is fixed to '{target}'. "
             "Save a compatible model first."
         )
-        return
+        return None
 
+    return saved_model
+
+
+def _render_saved_model_info(saved_model: SavedRegressionModel) -> None:
+    """Render the saved-model summary message."""
     st.info(
         f"Using saved model trained on {saved_model.training_rows} rows "
         f"with features: {', '.join(saved_model.selected_features)}"
     )
 
+
+def _prepare_future_features(df: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Prepare historical and future feature frames.
+
+    Args:
+        df: Full daily dataframe.
+
+    Returns:
+        tuple[pd.DataFrame, pd.DataFrame]: Historical training frame and future frame.
+    """
     history_df = _build_training_frame(df)
     next_time_idx = int(history_df["time_idx"].max()) + 1
     future_df = _build_future_frame(df["dteday"].max(), next_time_idx)
+    return history_df, future_df
 
-    # --- Actuals: last 7 days ---
+
+def _render_recent_actuals_table(df: pd.DataFrame, target: str) -> None:
+    """Render last-7-days actual values table."""
     st.subheader("Last 7 days (actuals)")
     actuals = (
         df[["dteday", "weekday_label", "temp", "hum", "windspeed", target]]
@@ -208,15 +229,16 @@ def render() -> None:
         },
     )
 
-    # --- Feature assumptions: next 7 days ---
-    st.subheader("Feature assumptions (next 7 days)")
-    st.caption("Set the expected temp, hum, and windspeed for each forecast day. Defaults are the 30-day average.")
-    future_df = _render_future_inputs_editor(future_df, history_df)
 
-    # --- Predictions + overrides ---
-    predictions = _predict_future_with_saved_model(saved_model, future_df)
-    forecast_df = _build_forecast_output(future_df, predictions, target)
+def _render_forecast_editor(forecast_df: pd.DataFrame) -> pd.DataFrame:
+    """Render forecast predictions editor with override support.
 
+    Args:
+        forecast_df: Forecast dataframe with model predictions.
+
+    Returns:
+        pd.DataFrame: Edited forecast rows including final forecast.
+    """
     st.subheader("Forecast (next 7 days)")
     st.caption("Override individual predictions in the Override column. Final forecast uses the override when filled in.")
     edited_forecast = st.data_editor(
@@ -232,11 +254,16 @@ def render() -> None:
         key="forecast_overrides",
     )
     edited_forecast["final_forecast"] = edited_forecast["override"].fillna(edited_forecast["model_prediction"])
+    return edited_forecast
 
-    # --- Plot ---
+
+def _render_forecast_chart(df: pd.DataFrame, target: str, edited_forecast: pd.DataFrame) -> None:
+    """Render line plot with historical actuals and forecast horizon."""
     st.subheader("Forecast chart")
+    history_points = max(1, FORECAST_CHART_MAX_POINTS - len(edited_forecast))
     history_plot = (
         df[["dteday", target]]
+        .tail(history_points)
         .rename(columns={"dteday": "date", target: "value"})
         .assign(series="Actuals")
     )
@@ -253,8 +280,33 @@ def render() -> None:
         color="series",
         markers=True,
         labels={"value": target, "date": "Date"},
-        title=f"{target} — actuals and 7-day forecast",
+        title=f"{target} - actuals and 7-day forecast",
     )
     fig.update_layout(margin=dict(l=10, r=10, t=40, b=10))
     st.plotly_chart(fig, use_container_width=True)
+
+
+def render() -> None:
+    """Render the seven-day forecast page with editable overrides."""
+    st.title("7-Day Forecast")
+
+    df = _load_forecast_dataframe()
+    target = "cnt"
+    valid_saved_model = _validate_saved_model(st.session_state.get(SAVED_REGRESSION_MODEL_KEY), target)
+    if valid_saved_model is None:
+        return
+
+    _render_saved_model_info(valid_saved_model)
+    history_df, future_df = _prepare_future_features(df)
+    _render_recent_actuals_table(df, target)
+
+    st.subheader("Feature assumptions (next 7 days)")
+    st.caption("Set the expected temp, hum, and windspeed for each forecast day. Defaults are the 30-day average.")
+    future_df = _render_future_inputs_editor(future_df, history_df)
+
+    predictions = _predict_future_with_saved_model(valid_saved_model, future_df)
+    forecast_df = _build_forecast_output(future_df, predictions, target)
+
+    edited_forecast = _render_forecast_editor(forecast_df)
+    _render_forecast_chart(df, target, edited_forecast)
 
