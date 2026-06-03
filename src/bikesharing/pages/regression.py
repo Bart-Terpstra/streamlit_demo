@@ -5,21 +5,25 @@ import pandas as pd
 import plotly.express as px
 import streamlit as st
 
-from bikesharing.data import enrich_labels, load_day_data, load_hour_data
+from bikesharing.data import enrich_labels, load_day_data
+from bikesharing.modeling import (
+    SAVED_REGRESSION_MODEL_KEY,
+    add_daily_model_features,
+    build_design_matrix,
+    build_saved_model,
+    fit_least_squares,
+    predict_least_squares,
+)
 
 
-def _load_regression_dataframe(per_hour: bool) -> pd.DataFrame:
-    """Load the selected dataset for regression analysis.
-
-    Args:
-        per_hour: Whether to load the hourly dataset.
+def _load_regression_dataframe() -> pd.DataFrame:
+    """Load the daily dataset for regression analysis.
 
     Returns:
-        pd.DataFrame: Enriched dataframe for modeling.
+        pd.DataFrame: Enriched daily dataframe for modeling.
     """
-    if per_hour:
-        return enrich_labels(load_hour_data())
-    return enrich_labels(load_day_data())
+    df = enrich_labels(load_day_data()).sort_values("dteday").reset_index(drop=True)
+    return add_daily_model_features(df)
 
 
 def _r2_score(y_true: np.ndarray, y_pred: np.ndarray) -> float:
@@ -52,27 +56,12 @@ def _mae(y_true: np.ndarray, y_pred: np.ndarray) -> float:
     return float(np.mean(np.abs(y_true - y_pred)))
 
 
-def _build_design_matrix(df: pd.DataFrame, features: list[str]) -> pd.DataFrame:
-    """Build a one-hot encoded design matrix from selected features.
-
-    Args:
-        df: Source dataframe.
-        features: Selected feature column names.
-
-    Returns:
-        pd.DataFrame: Numeric feature matrix ready for regression.
-    """
-    x = pd.get_dummies(df[features], drop_first=False)
-    return x.astype(float)
-
-
 def render() -> None:
     """Render the regression page UI and model outputs."""
     st.title("Regression Model")
-    st.write("Train a simple linear regression model with user-selected parameters.")
+    st.write("Train a simple daily linear regression model with user-selected parameters.")
 
-    per_hour = st.sidebar.toggle("Use hourly data", value=False)
-    df = _load_regression_dataframe(per_hour)
+    df = _load_regression_dataframe()
 
     excluded_cols = {"dteday", "datetime", "instant", "casual", "registered"}
     numeric_cols = [
@@ -83,11 +72,12 @@ def render() -> None:
         st.warning("No numeric target columns are available for modeling.")
         return
 
-    default_target = "cnt" if "cnt" in numeric_cols else numeric_cols[0]
-    target = st.selectbox("Target", options=numeric_cols, index=numeric_cols.index(default_target))
+    target = "cnt"
 
     feature_candidates = [c for c in df.columns if c not in {target, "dteday", "datetime"}]
-    default_features = [c for c in ["temp", "atemp", "hum", "windspeed", "season_label"] if c in feature_candidates]
+    default_features = [
+        c for c in ["time_idx", "season_label", "weekday_label", "temp", "hum", "windspeed"] if c in feature_candidates
+    ]
     selected_features = st.multiselect(
         "Features",
         options=feature_candidates,
@@ -107,7 +97,7 @@ def render() -> None:
 
     model_df = model_df.sample(frac=1.0, random_state=42)
 
-    x = _build_design_matrix(model_df, selected_features)
+    x = build_design_matrix(model_df, selected_features)
     y = model_df[target].astype(float).to_numpy()
 
     split_idx = int(len(model_df) * (train_ratio / 100))
@@ -120,12 +110,9 @@ def render() -> None:
         st.warning("Test split is empty. Lower the train split percentage.")
         return
 
-    x_train_m = np.c_[np.ones(len(x_train)), x_train.to_numpy()]
-    x_test_m = np.c_[np.ones(len(x_test)), x_test.to_numpy()]
-
-    coefs, *_ = np.linalg.lstsq(x_train_m, y_train, rcond=None)
-    y_pred_train = x_train_m @ coefs
-    y_pred_test = x_test_m @ coefs
+    coefs = fit_least_squares(x_train, y_train)
+    y_pred_train = predict_least_squares(x_train, coefs)
+    y_pred_test = predict_least_squares(x_test, coefs)
 
     col1, col2, col3, col4 = st.columns(4)
     col1.metric("Train R²", f"{_r2_score(y_train, y_pred_train):.3f}")
@@ -160,3 +147,21 @@ def render() -> None:
     coef_df = coef_df.sort_values("coefficient", key=lambda s: np.abs(s), ascending=False)
     st.subheader("Model coefficients")
     st.dataframe(coef_df, width="stretch")
+
+    full_fit_coefs = fit_least_squares(x, y)
+    saved_model = build_saved_model(
+        target=target,
+        selected_features=selected_features,
+        design_columns=x.columns.tolist(),
+        coefficients=full_fit_coefs,
+        training_rows=len(model_df),
+    )
+    if st.button("Save model", type="primary"):
+        st.session_state[SAVED_REGRESSION_MODEL_KEY] = saved_model
+        if saved_model.supports_forecast:
+            st.success("Model saved. It is available on the forecast page.")
+        else:
+            unsupported = ", ".join(saved_model.unsupported_features)
+            st.warning(
+                f"Model saved, but it cannot be used on the forecast page because these features are not available in the future: {unsupported}."
+            )
